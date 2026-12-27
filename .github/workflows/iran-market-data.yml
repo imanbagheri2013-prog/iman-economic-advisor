@@ -139,6 +139,9 @@ jobs:
           exit 1
 
       - name: Enrich cash-equity history and investor flows
+        env:
+          HTTPS_PROXY: ${{ secrets.IRAN_TSETMC_PROXY }}
+          HTTP_PROXY: ${{ secrets.IRAN_TSETMC_PROXY }}
         run: |
           set -e
           python scripts/enrich_iran_market_history.py
