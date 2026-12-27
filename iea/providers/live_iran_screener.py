@@ -194,28 +194,23 @@ class OnDemandIranMarketScreener:
             "errors_sample": errors,
             "persistence": "none; request-scoped in-memory data only",
         }
-        # Codal is fetched live for shortlisted candidates only, not from a stored filing cache.
+        # Pull the full issuer research bundle live for shortlisted candidates only.
+        # This includes Codal filings/statements, shareholder data and share changes.
+        from .iran_market import IranMarketProvider
+
+        research_provider = IranMarketProvider()
         candidate_map = {row["symbol"]: row for row in result.get("candidates", [])}
         for item in symbols.values():
             symbol = str((item.get("instrument") or {}).get("lVal18AFC") or "").strip()
             if symbol not in candidate_map:
                 continue
-            code = str((item.get("instrument") or {}).get("insCode") or "").strip()
-            if not code:
-                candidate_map[symbol]["codal_status"] = "INS_CODE_UNAVAILABLE"
-                continue
-            session = requests.Session()
-            session.headers.update(HEADERS)
             try:
-                filings = _get_json(session, f"{CDN}/Codal/GetPreparedDataByInsCode/30/{code}").get("preparedData") or []
-                statement = _get_json(session, f"{CDN}/Codal/GetStatementContentByInsCode/{code}")
-                candidate_map[symbol]["codal_review"] = {
-                    "filings": filings if isinstance(filings, list) else [],
-                    "statement_content": statement.get("statementContent") or statement.get("statementContents") or statement.get("data") or [],
-                }
-                candidate_map[symbol]["codal_status"] = "FETCHED_LIVE"
+                research = research_provider.research_data(symbol, days=100)
+                candidate_map[symbol]["live_research"] = research
+                candidate_map[symbol]["codal_status"] = (
+                    "FETCHED_LIVE" if research.get("codal_filings") and research.get("statement_content")
+                    else "PARTIAL_LIVE_DATA"
+                )
             except Exception as exc:
                 candidate_map[symbol]["codal_status"] = f"FETCH_FAILED: {type(exc).__name__}: {exc}"
-            finally:
-                session.close()
         return result
