@@ -40,7 +40,7 @@ jobs:
       - name: Install package and test runner
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e . pytest
+          python -m pip install -e . pytest requests
       - name: Run dedicated swing screener tests
         run: pytest -q tests/test_swing_screener.py tests/test_live_iran_screener.py
 
