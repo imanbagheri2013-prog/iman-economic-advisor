@@ -33,6 +33,10 @@ class IranMarketMirrorProvider:
         self._cached_payload = payload
         return payload
 
+    def raw_payload(self) -> dict[str, Any]:
+        """Return the validated cached full-market payload for downstream screeners."""
+        return self._payload()
+
     def market_universe(self) -> tuple[list[MarketSnapshot], dict[str, Any]]:
         """Return the full mirror universe plus compact market-wide metrics."""
         payload = self._payload()
