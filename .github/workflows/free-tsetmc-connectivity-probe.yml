@@ -1,6 +1,9 @@
 name: IEA Free TSETMC Connectivity Probe
 
 on:
+  push:
+    paths:
+      - ".github/workflows/free-tsetmc-connectivity-probe.yml"
   workflow_dispatch:
 
 permissions:
@@ -14,7 +17,7 @@ jobs:
       - name: Probe live public endpoints (metadata only)
         run: |
           python - <<'PY'
-          import requests, json, re
+          import requests, json
           from datetime import datetime, timezone
           s=requests.Session()
           s.headers.update({"User-Agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126 Safari/537.36","Accept":"*/*","Referer":"https://www.tsetmc.com/"})
@@ -34,7 +37,6 @@ jobs:
               sample=body[:500].decode("utf-8","replace")
               meta={"status":r.status_code,"final_host":r.url.split("/")[2],"content_type":r.headers.get("content-type"),"bytes":len(body)}
               if name=="legacy_init" and r.ok:
-                parts=sample
                 raw=body.decode("utf-8","replace")
                 chunks=raw.split("@")
                 rows=chunks[2].split(";") if len(chunks)>2 else []
