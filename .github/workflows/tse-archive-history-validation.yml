@@ -1,0 +1,65 @@
+name: Validate third-party TSE daily archives
+
+on:
+  push:
+    paths:
+      - ".github/workflows/tse-archive-history-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Validate compressed daily archives in ephemeral runner
+        shell: bash
+        run: |
+          python - <<'PY'
+          import csv, io, lzma, urllib.request, json, re
+          from collections import Counter
+          from datetime import datetime, timezone
+
+          base = "https://raw.githubusercontent.com/alitamizi/tse-data/main/archive"
+          days = ["2026-12-27", "2026-12-26", "2026-12-21", "2026-12-20", "2026-12-19", "2026-12-16"]
+          print("TSE_ARCHIVE_VALIDATION_BEGIN")
+          all_ok = True
+          for day in days:
+              url = f"{base}/{day}.csv.xz"
+              req = urllib.request.Request(url, headers={"User-Agent": "IEA-ephemeral-archive-validator/1.0", "Cache-Control": "no-cache"})
+              try:
+                  with urllib.request.urlopen(req, timeout=40) as response:
+                      compressed = response.read()
+                  raw = lzma.decompress(compressed)
+                  stream = io.TextIOWrapper(io.BytesIO(raw), encoding="utf-8-sig", newline="")
+                  reader = csv.DictReader(stream)
+                  fields = reader.fieldnames or []
+                  rows = 0
+                  symbols = set()
+                  timestamps = []
+                  symbol_key = next((x for x in fields if x.strip() in ("نماد", "Symbol", "symbol")), None)
+                  time_key = next((x for x in fields if "زمان دریافت" in x or "timestamp" in x.lower()), None)
+                  for row in reader:
+                      rows += 1
+                      if symbol_key and row.get(symbol_key):
+                          symbols.add(row[symbol_key].strip())
+                      if time_key and row.get(time_key):
+                          timestamps.append(row[time_key])
+                  valid = rows > 0 and len(symbols) > 0 and symbol_key is not None
+                  all_ok = all_ok and valid
+                  print(json.dumps({
+                      "day": day, "http": 200, "compressed_bytes": len(compressed),
+                      "decompressed_bytes": len(raw), "rows": rows,
+                      "unique_symbols": len(symbols), "symbol_column": symbol_key,
+                      "time_column": time_key, "first_fields": fields[:24],
+                      "valid": valid
+                  }, ensure_ascii=False))
+              except Exception as exc:
+                  all_ok = False
+                  print(json.dumps({"day": day, "valid": False, "error": repr(exc)}, ensure_ascii=False))
+          print("TSE_ARCHIVE_VALIDATION_END")
+          if not all_ok:
+              raise SystemExit("One or more daily archive files failed validation")
+          PY
