@@ -54,7 +54,7 @@ def _item(row: dict[str, Any], segment: str) -> tuple[str, dict[str, Any]] | Non
     if not symbol:
         return None
     ins_code = _value(row, "insCode", "inscode")
-    isin = _value(row, "instrumentId", "instrumentid", "isin", "ISIN")
+    isin = _value(row, "instrumentId", "instrumentid", "cIsin", "isin", "ISIN")
     key = str(isin or ins_code or symbol)
     closing = _number(_value(row, "closingPrice", "pClosing", "closing", "closePrice"))
     last = _number(_value(row, "lastPrice", "pDrCotVal", "last", "tradePrice"))
@@ -124,6 +124,7 @@ class OnDemandIranMarketScreener:
     def __init__(self, timeout: tuple[int, int] = (8, 30), workers: int = 12) -> None:
         self.timeout = timeout
         self.workers = max(1, min(int(workers), 20))
+        self.universe_source = "webgw.tse.ir"
 
     def _fetch_universe(self) -> dict[str, dict[str, Any]]:
         session = requests.Session()
@@ -147,11 +148,47 @@ class OnDemandIranMarketScreener:
                     errors.append(f"{segment}: {type(exc).__name__}: {exc}")
         finally:
             session.close()
+        # The TSE gateway can be unreachable from some hosting regions. Fall back
+        # to TSETMC's own full market-watch feed, not to a stored snapshot.
         if len(symbols) < 1000:
-            raise RuntimeError(
-                f"Live TSETMC universe incomplete ({len(symbols)} instruments); "
-                f"refusing to screen from a partial universe. Source errors: {errors}"
-            )
+            try:
+                cdn_session = requests.Session()
+                cdn_session.headers.update(HEADERS)
+                try:
+                    query = "market=0&industrialGroup=&showTraded=false&withBestLimits=true&hEven=0&RefID=0"
+                    feed = _get_json(
+                        cdn_session,
+                        f"{CDN}/ClosingPrice/GetMarketWatch?{query}",
+                        self.timeout,
+                    ).get("marketwatch") or []
+                finally:
+                    cdn_session.close()
+                if not isinstance(feed, list):
+                    raise ValueError("marketwatch is not a list")
+                cdn_symbols: dict[str, dict[str, Any]] = {}
+                for row in feed:
+                    if not isinstance(row, dict):
+                        continue
+                    isin = str(_value(row, "cIsin", "isin", "ISIN") or "").strip().upper()
+                    # Keep listed ordinary-share instruments for price/flow history enrichment.
+                    if not isin.startswith(("IRO1", "IRO3", "IRO5", "IRO7")):
+                        continue
+                    built = _item(row, "cash")
+                    if built:
+                        cdn_symbols[built[0]] = built[1]
+                if len(cdn_symbols) < 400:
+                    raise RuntimeError(
+                        f"CDN equity universe incomplete ({len(cdn_symbols)} instruments)"
+                    )
+                symbols = cdn_symbols
+                self.universe_source = "cdn.tsetmc.com/ClosingPrice/GetMarketWatch"
+            except Exception as exc:
+                errors.append(f"cdn_marketwatch: {type(exc).__name__}: {exc}")
+                raise RuntimeError(
+                    f"Live TSETMC universe incomplete ({len(symbols)} gateway instruments); "
+                    f"CDN fallback also failed; refusing to screen from a partial universe. "
+                    f"Source errors: {errors}"
+                ) from exc
         return symbols
 
     def run(self, top_n: int = 20) -> dict[str, Any]:
@@ -185,7 +222,7 @@ class OnDemandIranMarketScreener:
         result = screen_market(payload, max_age_minutes=30, top_n=top_n)
         result["acquisition"] = {
             "mode": "ON_DEMAND_NO_PERSISTENCE",
-            "source": "TSETMC live endpoints",
+            "source": self.universe_source,
             "fetched_at": payload["generated_at"],
             "universe_count": len(symbols),
             "cash_instruments": len(cash),
