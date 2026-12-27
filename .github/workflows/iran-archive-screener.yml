@@ -25,5 +25,5 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - name: Fetch 64 daily archives and run ephemeral technical prescreen
+      - name: Fetch 60 daily archives and run ephemeral technical prescreen
         run: python scripts/screen_tse_archive_ephemeral.py
