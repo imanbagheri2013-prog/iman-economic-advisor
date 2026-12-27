@@ -35,6 +35,9 @@ jobs:
               ("indices", base + "/indices"),
               ("codal", base + "/codal"),
               ("symbol_femeli", base + "/symbol/%D9%81%D9%85%D9%84%DB%8C"),
+              ("range_today", base + "/api/range?day=2026-12-27&from=09:00&to=12:30&symbols=%D9%81%D9%85%D9%84%DB%8C"),
+              ("range_prev1", base + "/api/range?day=2026-12-24&from=09:00&to=12:30&symbols=%D9%81%D9%85%D9%84%DB%8C"),
+              ("range_prev2", base + "/api/range?day=2026-12-23&from=09:00&to=12:30&symbols=%D9%81%D9%85%D9%84%DB%8C"),
               ("all", base + "/all"),
           ]
           print("IEA_THIRD_PARTY_LIVE_BRIDGE_BEGIN")
