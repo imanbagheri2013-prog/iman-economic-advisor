@@ -49,3 +49,50 @@ def test_on_demand_run_uses_request_scoped_data_without_persistence(monkeypatch)
     assert result["acquisition"]["mode"] == "ON_DEMAND_NO_PERSISTENCE"
     assert result["acquisition"]["persistence"] == "none; request-scoped in-memory data only"
     assert result["observed_universe"] == 1001
+
+
+
+def test_marketwatch_item_accepts_cdn_cisin_field():
+    key, item = live._item({
+        "lVal18AFC": "فولاد",
+        "insCode": "123456",
+        "cIsin": "IRO1FOLD0001",
+        "pClosing": 2500,
+        "pDrCotVal": 2510,
+        "priceYesterday": 2450,
+        "qTotTran5J": 1000,
+    }, "cash")
+
+    assert key == "IRO1FOLD0001"
+    assert item["instrument"]["isin"] == "IRO1FOLD0001"
+    assert item["instrument_info"]["pClosing"] == 2500
+    assert item["instrument_info"]["pDrCotVal"] == 2510
+
+
+def test_universe_falls_back_to_live_cdn_marketwatch(monkeypatch):
+    rows = [
+        {
+            "lVal18AFC": f"نماد{i}",
+            "insCode": str(i),
+            "cIsin": f"IRO1TEST{i:06d}",
+            "pClosing": 1000 + i,
+            "pDrCotVal": 1000 + i,
+            "priceYesterday": 990 + i,
+            "qTotTran5J": 100,
+        }
+        for i in range(400)
+    ]
+
+    def fake_get_json(session, url, timeout=(8, 25)):
+        if url.startswith(live.WEBGW):
+            raise live.requests.ConnectTimeout("gateway unreachable")
+        assert "ClosingPrice/GetMarketWatch?" in url
+        return {"marketwatch": rows}
+
+    monkeypatch.setattr(live, "_get_json", fake_get_json)
+    screener = live.OnDemandIranMarketScreener()
+    universe = screener._fetch_universe()
+
+    assert len(universe) == 400
+    assert screener.universe_source == "cdn.tsetmc.com/ClosingPrice/GetMarketWatch"
+    assert all(item["market"]["segment"] == "cash" for item in universe.values())
