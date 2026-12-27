@@ -106,7 +106,7 @@ def analyze_symbol(symbol: str, item: dict[str, Any]) -> dict[str, Any]:
     score = 0.0
     if not price or price <= 0:
         blockers.append("missing_valid_price")
-    if segment and segment not in {"cash"}:
+    if segment != "cash":
         blockers.append("not_cash_equity_segment")
     if quote_status != "ACTIVE":
         blockers.append("instrument_not_active")
