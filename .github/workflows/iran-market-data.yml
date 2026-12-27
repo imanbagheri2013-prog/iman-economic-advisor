@@ -24,7 +24,7 @@ jobs:
     # Primary access still uses the configured Iranian egress proxy, with a
     # resilient public-proxy fallback if primary TSETMC access fails.
     runs-on: [self-hosted, linux, x64, iran-tsetmc]
-    timeout-minutes: 15
+    timeout-minutes: 35
 
     steps:
       - name: Checkout main
@@ -137,6 +137,10 @@ jobs:
           echo "proxy_ok=false" >> "$GITHUB_OUTPUT"
           exit 1
 
+      - name: Enrich cash-equity history and investor flows
+        run: |
+          set -e
+          python scripts/enrich_iran_market_history.py
       - name: Verify Full-Market mirror payload
         id: verify
         run: |
