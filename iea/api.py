@@ -8,6 +8,8 @@ from .canslim import CanSlimInput, analyze_canslim
 from .catalysts import detect_catalysts
 from .fundamentals import parse_financials
 from .providers.iran_market import IranMarketProvider
+from .providers.iran_market_mirror import IranMarketMirrorProvider
+from .swing_screener import screen_market
 
 
 def _status_payload(report: dict[str, Any]) -> dict[str, Any]:
@@ -145,6 +147,14 @@ def create_app(report_path: str | None = None) -> Any:
             analysis["data_quality"] = {"tsetmc_market": True, "one_month_history": bool(data.get("daily")), "money_flow_history": bool(data.get("client_type_history")), "major_shareholders": bool(data.get("major_shareholders")), "codal_metadata": bool(data.get("codal_filings")), "statement_content": bool(statement_content), "fundamental_statement_values": fundamentals["status"] == "READY", "multi_period_fundamentals": len(fundamentals.get("periods") or []) >= 2, "annual_fundamentals": bool(fundamentals["growth"].get("annual_eps_growth_pct") is not None or fundamentals["growth"].get("annual_revenue_growth_pct") is not None), "canslim_S": market_scores["S"] is not None, "canslim_L": market_scores["L"] is not None, "canslim_I": market_scores["I"] is not None, "canslim_M": market_scores["M"] is not None, "canslim_N": catalysts["new_catalyst"] is not None}
             return analysis
         except (RuntimeError, ValueError, OSError, KeyError) as exc: raise HTTPException(status_code=502, detail=str(exc)) from exc
+    @app.get("/screener/iran-swing")
+    def iran_swing_screener(top: int = 20) -> dict[str, Any]:
+        """Screen the full TSETMC mirror for correction-ending swing setups."""
+        try:
+            payload = IranMarketMirrorProvider().raw_payload()
+            return screen_market(payload, top_n=top)
+        except (RuntimeError, ValueError, OSError) as exc:
+            raise HTTPException(status_code=502, detail=f"Iran market screener unavailable: {exc}") from exc
     @app.get("/answer")
     def get_answer(question: str) -> dict[str, Any]:
         try: _load_fresh_report(resolved_report_path)
