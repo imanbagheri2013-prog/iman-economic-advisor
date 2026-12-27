@@ -8,8 +8,7 @@ from .canslim import CanSlimInput, analyze_canslim
 from .catalysts import detect_catalysts
 from .fundamentals import parse_financials
 from .providers.iran_market import IranMarketProvider
-from .providers.iran_market_mirror import IranMarketMirrorProvider
-from .swing_screener import screen_market
+from .providers.live_iran_screener import OnDemandIranMarketScreener
 
 
 def _status_payload(report: dict[str, Any]) -> dict[str, Any]:
@@ -149,12 +148,11 @@ def create_app(report_path: str | None = None) -> Any:
         except (RuntimeError, ValueError, OSError, KeyError) as exc: raise HTTPException(status_code=502, detail=str(exc)) from exc
     @app.get("/screener/iran-swing")
     def iran_swing_screener(top: int = 20) -> dict[str, Any]:
-        """Screen the full TSETMC mirror for correction-ending swing setups."""
+        """Fetch the complete TSETMC market now, screen in memory, and discard the data."""
         try:
-            payload = IranMarketMirrorProvider().raw_payload()
-            return screen_market(payload, top_n=top)
+            return OnDemandIranMarketScreener().run(top_n=top)
         except (RuntimeError, ValueError, OSError) as exc:
-            raise HTTPException(status_code=502, detail=f"Iran market screener unavailable: {exc}") from exc
+            raise HTTPException(status_code=502, detail=f"Live Iran market screener unavailable; no cached data was used: {exc}") from exc
     @app.get("/answer")
     def get_answer(question: str) -> dict[str, Any]:
         try: _load_fresh_report(resolved_report_path)
