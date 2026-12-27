@@ -1,0 +1,56 @@
+name: IEA Free TSETMC Connectivity Probe
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Probe live public endpoints (metadata only)
+        run: |
+          python - <<'PY'
+          import requests, json, re
+          from datetime import datetime, timezone
+          s=requests.Session()
+          s.headers.update({"User-Agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126 Safari/537.36","Accept":"*/*","Referer":"https://www.tsetmc.com/"})
+          urls = {
+            "legacy_init":"https://old.tsetmc.com/tsev2/data/MarketWatchInit.aspx?h=0&r=0",
+            "legacy_excel":"https://old.tsetmc.com/tsev2/excel/MarketWatchPlus.aspx?d=0",
+            "legacy_oldhost_init":"http://old.tsetmc.com/tsev2/data/MarketWatchInit.aspx?h=0&r=0",
+            "www_old_init":"https://www.tsetmc.com/tsev2/data/MarketWatchInit.aspx?h=0&r=0",
+            "cdn_daily":"https://cdn.tsetmc.com/api/ClosingPrice/GetClosingPriceDailyList/17914401175772326/100",
+            "codal_recent":"https://www.codal.ir/Services/Publish/Publish.aspx?PageNumber=1&Symbol="
+          }
+          out={"tested_at_utc":datetime.now(timezone.utc).isoformat(),"results":{}}
+          for name,url in urls.items():
+            try:
+              r=s.get(url,timeout=(8,18),allow_redirects=True)
+              body=r.content or b""
+              sample=body[:500].decode("utf-8","replace")
+              meta={"status":r.status_code,"final_host":r.url.split("/")[2],"content_type":r.headers.get("content-type"),"bytes":len(body)}
+              if name=="legacy_init" and r.ok:
+                parts=sample
+                raw=body.decode("utf-8","replace")
+                chunks=raw.split("@")
+                rows=chunks[2].split(";") if len(chunks)>2 else []
+                meta["sections"]=len(chunks)
+                meta["price_rows_estimate"]=max(0,len(rows)-1)
+                first=next((x for x in rows if x.strip()),"")
+                meta["price_row_columns"]=len(first.split(",")) if first else 0
+                meta["sample_prefix"]=raw[:160]
+              elif name=="legacy_excel" and r.ok:
+                meta["xlsx_signature"]=body[:2]==b"PK"
+              elif name in ("cdn_daily","codal_recent") and r.ok:
+                meta["sample_prefix"]=sample[:160]
+              out["results"][name]=meta
+            except Exception as e:
+              out["results"][name]={"error":type(e).__name__+": "+str(e)[:300]}
+          print("IEA_CONNECTIVITY_PROBE_BEGIN")
+          print(json.dumps(out,ensure_ascii=False))
+          print("IEA_CONNECTIVITY_PROBE_END")
+          PY
