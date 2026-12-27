@@ -8,7 +8,7 @@ from collections import defaultdict
 INDEX_URL = "https://raw.githubusercontent.com/alitamizi/tse-data/main/archive/index.md"
 BASE = "https://raw.githubusercontent.com/alitamizi/tse-data/main/archive/"
 UA = {"User-Agent": "IEA-ephemeral-screen/1.0", "Cache-Control": "no-cache"}
-MIN_BARS = 64
+MIN_BARS = 60
 
 def get(url, timeout=60):
     req = urllib.request.Request(url, headers=UA)
@@ -87,7 +87,7 @@ def main():
         closes=[b["close"] for b in bars]
         latest=bars[-1]
         r1=pct(closes[-1],closes[-22])
-        r3=pct(closes[-1],closes[-64])
+        r3=pct(closes[-1],closes[-60])
         high60=max((b["high"] or b["close"]) for b in bars[-60:])
         dd60=pct(latest["close"],high60)
         recent=bars[-5:]; prior=bars[-10:-5]
@@ -128,13 +128,13 @@ def main():
       "executed_at_utc":datetime.now(timezone.utc).isoformat(),
       "archive_days_requested":MIN_BARS,"archive_days_valid":len(valid_days),
       "first_day":valid_days[0],"last_day":valid_days[-1],
-      "symbols_with_64_bars":coverage,"failed_days":failed,
+      "symbols_with_60_bars":coverage,"failed_days":failed,
       "technical_candidates":len(scored),"confirmed_reversal_count":sum(x["reversal_confirmed"] for x in scored),
       "top_candidates":scored[:30],
       "limitations":["Archive is third-party and not independently audited against official TSETMC.",
        "Rows are change-only intraday snapshots; daily bars use the final observed row per symbol and observed intraday extrema.",
        "No Codal fundamental validation is included in this technical prescreen.",
-       "A 30-40% upside is not forecast or guaranteed; this screen does not estimate such a return."]
+       "The 60-session return is an approximation to three trading months (not a full 63-session quarter). A 30-40% upside is not forecast or guaranteed; this screen does not estimate such a return."]
     }
     print("IEA_TSE_ARCHIVE_SCREEN_BEGIN")
     print(json.dumps(report,ensure_ascii=False,separators=(",",":")))
