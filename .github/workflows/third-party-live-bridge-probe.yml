@@ -29,7 +29,7 @@ jobs:
           base = "https://a511307a3e9a7fcb-80-210-48-94.serveousercontent.com"
           targets = [
               ("root", base + "/"),
-              ("range_api", base + "/api/range?day=14051006&from=09:00&to=12:30&symbols=%D8%AE%D9%88%D8%AF%D8%B1%D9%88&r=iea-probe-20261227"),
+              ("range_api", base + "/api/range?day=2026-12-27&from=09:00&to=12:30&symbols=%D8%AE%D9%88%D8%AF%D8%B1%D9%88&r=iea-probe-20261227"),
           ]
           print("IEA_THIRD_PARTY_LIVE_BRIDGE_BEGIN")
           for name, url in targets:
