@@ -200,17 +200,20 @@ class OnDemandIranMarketScreener:
 
         research_provider = IranMarketProvider()
         candidate_map = {row["symbol"]: row for row in result.get("candidates", [])}
-        for item in symbols.values():
-            symbol = str((item.get("instrument") or {}).get("lVal18AFC") or "").strip()
-            if symbol not in candidate_map:
-                continue
-            try:
-                research = research_provider.research_data(symbol, days=100)
-                candidate_map[symbol]["live_research"] = research
-                candidate_map[symbol]["codal_status"] = (
-                    "FETCHED_LIVE" if research.get("codal_filings") and research.get("statement_content")
-                    else "PARTIAL_LIVE_DATA"
-                )
-            except Exception as exc:
-                candidate_map[symbol]["codal_status"] = f"FETCH_FAILED: {type(exc).__name__}: {exc}"
+        try:
+            for item in symbols.values():
+                symbol = str((item.get("instrument") or {}).get("lVal18AFC") or "").strip()
+                if symbol not in candidate_map:
+                    continue
+                try:
+                    research = research_provider.research_data(symbol, days=100)
+                    candidate_map[symbol]["live_research"] = research
+                    candidate_map[symbol]["codal_status"] = (
+                        "FETCHED_LIVE" if research.get("codal_filings") and research.get("statement_content")
+                        else "PARTIAL_LIVE_DATA"
+                    )
+                except Exception as exc:
+                    candidate_map[symbol]["codal_status"] = f"FETCH_FAILED: {type(exc).__name__}: {exc}"
+        finally:
+            research_provider.session.close()
         return result
