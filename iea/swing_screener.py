@@ -88,7 +88,9 @@ def analyze_symbol(symbol: str, item: dict[str, Any]) -> dict[str, Any]:
     daily = _rows(item, "daily")
     flow_rows = _rows(item, "client_type_history")
     latest = daily[0] if daily else info
-    price = _close(latest) or _num(info, "pClosing", "pDrCotVal")
+    # Use the quote fetched from the live market-watch endpoint for the current
+    # price; daily history remains the source for multi-session returns.
+    price = _num(info, "pClosing", "pDrCotVal") or _close(latest)
     closes = [_close(bar) for bar in daily]
     closes = [value for value in closes if value is not None and value > 0]
     history_ok = len(closes) >= 64
