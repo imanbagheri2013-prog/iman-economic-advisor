@@ -33,10 +33,11 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install project
+      - name: Install project and runtime dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -e .
+          pip install requests
 
       - name: Fetch live TSETMC and Codal data and screen
         env:
