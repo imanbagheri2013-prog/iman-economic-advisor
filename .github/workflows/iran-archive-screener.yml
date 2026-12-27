@@ -1,0 +1,29 @@
+name: IEA Iran Archive Screener On Demand
+
+on:
+  push:
+    paths:
+      - "scripts/screen_tse_archive_ephemeral.py"
+      - ".github/workflows/iran-archive-screener.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: iran-archive-screener
+  cancel-in-progress: true
+
+jobs:
+  screen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Fetch 64 daily archives and run ephemeral technical prescreen
+        run: python scripts/screen_tse_archive_ephemeral.py
