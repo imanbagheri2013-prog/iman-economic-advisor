@@ -26,7 +26,15 @@ jobs:
           import json, time, urllib.request, urllib.error
           from datetime import datetime, timezone
 
-          base = "https://a511307a3e9a7fcb-80-210-48-94.serveousercontent.com"
+          readme_url = "https://raw.githubusercontent.com/alitamizi/tse-data/main/README.md"
+          readme_req = urllib.request.Request(readme_url, headers={"User-Agent": "IEA-live-connectivity-check/1.0", "Cache-Control": "no-cache"})
+          with urllib.request.urlopen(readme_req, timeout=15) as rr:
+              readme = rr.read().decode("utf-8", "replace")
+          import re
+          match = re.search(r"https://[a-f0-9]+-80-210-48-94\\.serveousercontent\\.com", readme)
+          if not match:
+              raise RuntimeError("No current live tunnel URL found in repository README")
+          base = match.group(0)
           targets = [
               ("root", base + "/"),
               ("health", base + "/health"),
