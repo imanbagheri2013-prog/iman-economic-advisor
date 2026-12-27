@@ -72,5 +72,6 @@ def test_live_market_intelligence_stale_snapshot_is_not_actionable(monkeypatch):
 
     assert report["status"] == "OK"
     assert report["actionable_count"] == 0
-    assert report["signals"][0]["action"] == "NO_TRADE"
-    assert report["signals"][0]["data_fresh"] is False
+    assert report["signals"] == []
+    assert report["signals_returned"] == 0
+    assert report["actionable_shortlist"] == []
