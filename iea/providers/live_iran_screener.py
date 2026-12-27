@@ -127,7 +127,6 @@ class OnDemandIranMarketScreener:
 
     def _fetch_universe(self) -> dict[str, dict[str, Any]]:
         session = requests.Session()
-        session.trust_env = False
         session.headers.update(HEADERS)
         symbols: dict[str, dict[str, Any]] = {}
         errors: list[str] = []
