@@ -1,0 +1,60 @@
+name: IEA Third-Party Live TSETMC Bridge Probe
+
+on:
+  push:
+    paths:
+      - ".github/workflows/third-party-live-bridge-probe.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: third-party-live-bridge-probe
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Probe public live bridge without using repository snapshots
+        shell: bash
+        run: |
+          set +e
+          python - <<'PY'
+          import json, time, urllib.request, urllib.error
+          from datetime import datetime, timezone
+
+          base = "https://a511307a3e9a7fcb-80-210-48-94.serveousercontent.com"
+          targets = [
+              ("root", base + "/"),
+              ("range_api", base + "/api/range?day=14051006&from=09:00&to=12:30&symbols=%D8%AE%D9%88%D8%AF%D8%B1%D9%88&r=iea-probe-20261227"),
+          ]
+          print("IEA_THIRD_PARTY_LIVE_BRIDGE_BEGIN")
+          for name, url in targets:
+              req = urllib.request.Request(url, headers={
+                  "User-Agent": "IEA-live-connectivity-check/1.0",
+                  "Bypass-Tunnel-Reminder": "true",
+                  "Cache-Control": "no-cache",
+                  "Pragma": "no-cache",
+              })
+              started = time.time()
+              try:
+                  with urllib.request.urlopen(req, timeout=20) as resp:
+                      body = resp.read(12000).decode("utf-8", "replace")
+                      print(json.dumps({
+                          "target": name, "status": resp.status,
+                          "content_type": resp.headers.get("Content-Type"),
+                          "elapsed_seconds": round(time.time()-started, 2),
+                          "body_prefix": body[:10000],
+                          "tested_at_utc": datetime.now(timezone.utc).isoformat()
+                      }, ensure_ascii=False))
+              except Exception as exc:
+                  print(json.dumps({
+                      "target": name, "error": repr(exc),
+                      "elapsed_seconds": round(time.time()-started, 2),
+                      "tested_at_utc": datetime.now(timezone.utc).isoformat()
+                  }, ensure_ascii=False))
+          print("IEA_THIRD_PARTY_LIVE_BRIDGE_END")
+          PY
