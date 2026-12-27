@@ -42,6 +42,6 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e . pytest
       - name: Run dedicated swing screener tests
-        run: pytest -q tests/test_swing_screener.py
+        run: pytest -q tests/test_swing_screener.py tests/test_live_iran_screener.py
 
 # Verification rerun: keep the CI workflow itself unchanged in behavior.
