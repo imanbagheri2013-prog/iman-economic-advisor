@@ -35,7 +35,7 @@ def test_check_series_healthy(tmp_path):
                 "fred",
                 "CPIAUCSL",
                 320.5,
-                datetime(2026, 8, 1).date(),
+                datetime.now(timezone.utc).date(),
             )
         )
 
