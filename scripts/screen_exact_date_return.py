@@ -47,12 +47,14 @@ def read_archive(day, suffix):
 
 def main():
     index = get(INDEX).decode("utf-8")
-    rows = re.findall(r"^\\s*- (20\\d{2}-\\d{2}-\\d{2}): \\[معاملات\\]\\((https://[^)]+)\\)", index, re.M)
-    if not rows:
-        # The index format may change; parse date and first transaction link on each line.
-        for line in index.splitlines():
-            m = re.search(r"(20\\d{2}-\\d{2}-\\d{2}).*?\\[معاملات\\]\\((https://[^)]+)\\)", line)
-            if m: rows.append((m.group(1), m.group(2)))
+    rows = []
+    for line in index.splitlines():
+        if "[معاملات](" not in line:
+            continue
+        date_part = line.strip().lstrip("- ").split(":", 1)[0]
+        url_part = line.split("[معاملات](", 1)[1].split(")", 1)[0]
+        if len(date_part) == 10 and date_part.startswith("20") and url_part.startswith("https://"):
+            rows.append((date_part, url_part))
     if not rows:
         raise RuntimeError("No trading archives found in index; index prefix=" + index[:500])
     current_day, current_url = rows[0]
