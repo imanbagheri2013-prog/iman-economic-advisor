@@ -1,0 +1,22 @@
+name: Exact-date Iran stock return screen
+
+on:
+  push:
+    paths:
+      - ".github/workflows/exact-date-iran-screen.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Compare current last trades against 1405/09/01
+        run: python scripts/screen_exact_date_return.py
