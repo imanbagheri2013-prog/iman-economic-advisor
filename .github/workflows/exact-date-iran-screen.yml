@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - ".github/workflows/exact-date-iran-screen.yml"
+      - "scripts/screen_exact_date_return.py"
   workflow_dispatch:
 
 permissions:
