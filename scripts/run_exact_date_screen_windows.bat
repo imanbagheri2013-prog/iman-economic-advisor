@@ -1,5 +1,6 @@
 @echo off
 chcp 65001 >nul
+cd /d "%~dp0.."
 python --version
 if errorlevel 1 (
   echo Python 3.11+ is required. Install it from https://www.python.org/downloads/
