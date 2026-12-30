@@ -1,25 +1,16 @@
-name: Exact-date Iran stock return screen
+name: Exact-date Iran stock return screen (local laptop only)
 
+# TSETMC access must use the user's own Iran-based connection.
+# GitHub-hosted runners can be geographically blocked; do not run the live screen here.
 on:
-  push:
-    paths:
-      - ".github/workflows/exact-date-iran-screen.yml"
-      - "scripts/screen_exact_date_return.py"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  compare:
+  disabled_cloud_runner:
+    if: false
     runs-on: ubuntu-latest
-    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
-      - name: Compare current last trades against 1405/09/01
-        run: python scripts/screen_exact_date_return.py
-
-# Re-run after archive parser correction.
+      - run: echo "Run scripts/screen_exact_date_return.py locally on the user's laptop."
