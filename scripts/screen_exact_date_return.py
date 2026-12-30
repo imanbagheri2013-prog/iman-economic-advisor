@@ -1,95 +1,168 @@
 #!/usr/bin/env python3
-"""Compare current last-trade snapshot with 1405/09/01 archive; no persistence."""
-import csv, gzip, io, json, lzma, re, urllib.request
+"""Local, live TSETMC adjusted-return screen. Run on the user's own Iran internet connection.
+
+No third-party historical archive and no persistent database/cache are used.
+Requires Python 3.11+ and tehran-stocks >=3.0.2 (capital-increase adjustment fix).
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import re
+import sys
 from datetime import datetime, timezone
+from pathlib import Path
 
-INDEX = "https://raw.githubusercontent.com/alitamizi/tse-data/main/archive/index.md"
-BASE = "https://raw.githubusercontent.com/alitamizi/tse-data/main/archive/"
-HIST_DATE = "2026-11-22"  # 1405/09/01
-LOW, HIGH = -22.0, -18.0
-HEADERS = {"User-Agent": "IEA-exact-date-screen/1.0", "Cache-Control": "no-cache"}
+import tehran_stocks as ts
 
-def get(url):
-    req = urllib.request.Request(url, headers=HEADERS)
-    with urllib.request.urlopen(req, timeout=90) as r:
-        return r.read()
+HIST_DATE = "1405-09-01"  # 1 Azar 1405
+END_DATE = "1405-10-10"   # 10 Dey 1405; must exist in the live history
+LOW_PCT, HIGH_PCT = -22.0, -18.0
+MAX_CONCURRENCY = 6
+MIN_SUCCESS_RATE = 0.95
+AUDIT_SYMBOLS = ("فولاژ", "فتوسا")
 
-def parse_num(v):
-    if v is None: return None
-    s = str(v).strip().replace(",", "").replace("٬", "").replace("٫", ".")
-    s = s.translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789"))
-    try:
-        n = float(s)
-        return n if n > 0 else None
-    except Exception:
-        return None
+EXCLUDED_NAME = re.compile(
+    r"صندوق|حق\s*تقدم|اوراق|اختیار|گواهی|اسناد\s*خزانه|ETF",
+    re.IGNORECASE,
+)
+DIGITS = re.compile(r"\d")
 
-def read_archive(day, suffix):
-    raw = get(BASE + day + ".csv." + suffix)
-    data = gzip.decompress(raw) if suffix == "gz" else lzma.decompress(raw)
-    f = io.TextIOWrapper(io.BytesIO(data), encoding="utf-8-sig", newline="")
-    reader = csv.DictReader(f)
-    if not reader.fieldnames or "نماد" not in reader.fieldnames:
-        raise RuntimeError(f"{day}: missing نماد column; headers={reader.fieldnames}")
-    last = {}
-    for row in reader:
-        symbol = (row.get("نماد") or "").strip()
-        if not symbol: continue
-        tm = (row.get("زمان دریافت") or "").strip()
-        price = parse_num(row.get("آخرین معامله"))
-        if price is None:
-            price = parse_num(row.get("قیمت پایانی"))
-        if price is None: continue
-        old = last.get(symbol)
-        if old is None or tm >= old["time"]:
-            last[symbol] = {"symbol": symbol, "price": price, "time": tm}
-    return last
 
-def main():
-    index = get(INDEX).decode("utf-8")
-    rows = []
-    for line in index.splitlines():
-        if "[معاملات](" not in line:
+def jalali_index_strings(df):
+    # The SDK returns JalaliDatetimeIndex when jalali=True.
+    return [str(x).replace("/", "-")[:10] for x in df.index]
+
+
+def is_common_share_candidate(item) -> bool:
+    """Conservative first-pass exclusion of obvious non-common instruments."""
+    symbol = str(getattr(item, "symbol", "") or "").strip()
+    name = str(getattr(item, "name", "") or "").strip()
+    flow = getattr(item, "flow", None)
+    if not symbol or flow not in (1, 2):
+        return False
+    if EXCLUDED_NAME.search(name):
+        return False
+    # Rights and option contracts commonly carry a suffix/contract digits.
+    if DIGITS.search(symbol) or symbol.endswith(("ح", "ض")):
+        return False
+    return True
+
+
+async def fetch_one(client, item, sem):
+    async with sem:
+        symbol = str(item.symbol).strip()
+        bars = await client.prices.history(
+            item.ins_code,
+            start=HIST_DATE,
+            end=END_DATE,
+            adjusted=True,
+        )
+        if not bars:
+            return symbol, None, "empty history"
+        df = ts.to_dataframe(bars, jalali=True, index_by_date=True)
+        if df is None or df.empty or "close" not in df.columns:
+            return symbol, None, "empty dataframe"
+        dates = jalali_index_strings(df)
+        rows = {}
+        for idx, date_text in enumerate(dates):
+            try:
+                close = float(df.iloc[idx]["close"])
+            except (TypeError, ValueError, KeyError):
+                continue
+            if close > 0:
+                rows[date_text] = close
+        hist = rows.get(HIST_DATE)
+        end = rows.get(END_DATE)
+        if hist is None:
+            return symbol, None, f"missing {HIST_DATE}"
+        if end is None:
+            return symbol, None, f"missing {END_DATE}"
+        pct = (end / hist - 1.0) * 100.0
+        return symbol, {
+            "symbol": symbol,
+            "historical_close_irr_adjusted": round(hist, 2),
+            "current_close_irr_adjusted": round(end, 2),
+            "historical_close_toman": round(hist / 10, 2),
+            "current_close_toman": round(end / 10, 2),
+            "return_pct": round(pct, 2),
+            "market_flow": getattr(item, "flow", None),
+            "sector": getattr(item, "sector_name", ""),
+        }, None
+
+
+async def main():
+    started = datetime.now(timezone.utc).isoformat()
+    async with ts.AsyncClient(max_concurrency=MAX_CONCURRENCY) as client:
+        # One bulk TSETMC market-watch call to enumerate active market instruments.
+        watch = await client.market.watch()
+        universe = [x for x in watch if is_common_share_candidate(x)]
+        if len(universe) < 500:
+            raise RuntimeError(
+                f"Universe too small ({len(universe)}); refusing to screen a partial market."
+            )
+
+        sem = asyncio.Semaphore(MAX_CONCURRENCY)
+        tasks = [fetch_one(client, item, sem) for item in universe]
+        results = await asyncio.gather(*tasks, return_exceptions=True)
+
+    records, errors = [], []
+    for item, result in zip(universe, results):
+        if isinstance(result, Exception):
+            errors.append({"symbol": getattr(item, "symbol", ""), "error": str(result)})
             continue
-        date_part = line.strip().lstrip("- ").split(":", 1)[0]
-        url_part = line.split("[معاملات](", 1)[1].split(")", 1)[0]
-        if len(date_part) == 10 and date_part.startswith("20") and url_part.startswith("https://"):
-            rows.append((date_part, url_part))
-    if not rows:
-        raise RuntimeError("No trading archives found in index; index prefix=" + index[:500])
-    current_day, current_url = rows[0]
-    current_suffix = "gz" if current_url.endswith(".gz") else "xz"
-    hist_match = next(((d,u) for d,u in rows if d == HIST_DATE), None)
-    if hist_match is None:
-        raise RuntimeError(f"Historical trading archive missing for {HIST_DATE}; dates={','.join(d for d,u in rows[:10])}")
-    hist_suffix = "gz" if hist_match[1].endswith(".gz") else "xz"
-    current = read_archive(current_day, current_suffix)
-    historical = read_archive(HIST_DATE, hist_suffix)
-    matched = []
-    for symbol, cur in current.items():
-        old = historical.get(symbol)
-        if not old: continue
-        change = (cur["price"] / old["price"] - 1) * 100
-        if LOW <= change <= HIGH:
-            matched.append({"symbol": symbol, "historical_date": HIST_DATE,
-                            "historical_last_trade": old["price"],
-                            "current_date": current_day, "current_last_trade": cur["price"],
-                            "change_pct": round(change, 2),
-                            "historical_snapshot_time": old["time"],
-                            "current_snapshot_time": cur["time"]})
-    matched.sort(key=lambda x: x["change_pct"])
-    report = {"source": "alitamizi/tse-data TSETMC-derived minute archive (third-party; not direct official feed)",
-              "executed_at_utc": datetime.now(timezone.utc).isoformat(),
-              "historical_date_gregorian": HIST_DATE, "historical_date_jalali": "1405/09/01",
-              "current_archive_date": current_day, "historical_symbols": len(historical),
-              "current_symbols": len(current), "matched_symbols": len(matched),
-              "target_band_pct": [LOW, HIGH], "matches": matched,
-              "limitations": ["Archive snapshots are third-party TSETMC-derived records, not an independently audited official feed.",
-                "Latest transaction price is the last recorded per-symbol snapshot in the archive; suspended/no-trade symbols may retain an earlier timestamp.",
-                "Current-day archive may be marked in progress; timestamps are included for verification."]}
-    print("EXACT_DATE_SCREEN_BEGIN")
-    print(json.dumps(report, ensure_ascii=False, separators=(",", ":")))
-    print("EXACT_DATE_SCREEN_END")
+        symbol, row, err = result
+        if row:
+            records.append(row)
+        elif err:
+            errors.append({"symbol": symbol, "error": err})
+
+    success_rate = len(records) / max(len(universe), 1)
+    if success_rate < MIN_SUCCESS_RATE:
+        raise RuntimeError(
+            f"Only {success_rate:.1%} of the screened universe returned both exact dates "
+            f"({len(records)}/{len(universe)}). Refusing to publish candidates."
+        )
+
+    matches = sorted(
+        [r for r in records if LOW_PCT <= r["return_pct"] <= HIGH_PCT],
+        key=lambda r: r["return_pct"],
+    )
+    by_symbol = {r["symbol"]: r for r in records}
+    audit = {s: by_symbol.get(s) for s in AUDIT_SYMBOLS}
+    report = {
+        "status": "complete",
+        "source": "TSETMC live API via tehran-stocks SDK on this laptop's internet connection",
+        "started_at_utc": started,
+        "finished_at_utc": datetime.now(timezone.utc).isoformat(),
+        "historical_date_jalali": HIST_DATE,
+        "current_date_jalali": END_DATE,
+        "price_basis": "backward-adjusted daily close; includes dividend/capital-increase adjustments",
+        "units": "IRR in raw fields; Toman fields are IRR / 10",
+        "universe_count_after_conservative_exclusions": len(universe),
+        "success_count": len(records),
+        "success_rate_pct": round(success_rate * 100, 2),
+        "error_count": len(errors),
+        "target_return_pct": [LOW_PCT, HIGH_PCT],
+        "match_count": len(matches),
+        "matches": matches,
+        "validation_symbols": audit,
+        "errors_sample": errors[:30],
+        "limitations": [
+            "The universe is the live TSETMC market-watch response, not a third-party archive.",
+            "Only obvious funds, rights, derivatives and contract-like symbols are excluded by metadata/name heuristics; inspect any ambiguous security before trading.",
+            "A result is not published unless at least 95% of the screened universe has both exact-date adjusted closes.",
+        ],
+    }
+    out = Path("exact_date_screen_live.json")
+    out.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(json.dumps(report, ensure_ascii=False, indent=2))
+    print(f"\nSaved: {out.resolve()}")
+
 
 if __name__ == "__main__":
-    main()
+    try:
+        asyncio.run(main())
+    except Exception as exc:
+        print(f"SCREEN_FAILED: {type(exc).__name__}: {exc}", file=sys.stderr)
+        sys.exit(2)
