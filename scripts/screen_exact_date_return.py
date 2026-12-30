@@ -42,20 +42,24 @@ def read_archive(day, suffix):
         if price is None: continue
         old = last.get(symbol)
         if old is None or tm >= old["time"]:
-            last[symbol] = {"symbol": symbol, "price": price, "time": tm,
-                            "instrument": (row.get("نام") or row.get("نام شرکت") or "").strip()}
+            last[symbol] = {"symbol": symbol, "price": price, "time": tm}
     return last
 
 def main():
     index = get(INDEX).decode("utf-8")
     rows = re.findall(r"^\\s*- (20\\d{2}-\\d{2}-\\d{2}): \\[معاملات\\]\\((https://[^)]+)\\)", index, re.M)
     if not rows:
-        raise RuntimeError("No trading archives found in index")
+        # The index format may change; parse date and first transaction link on each line.
+        for line in index.splitlines():
+            m = re.search(r"(20\\d{2}-\\d{2}-\\d{2}).*?\\[معاملات\\]\\((https://[^)]+)\\)", line)
+            if m: rows.append((m.group(1), m.group(2)))
+    if not rows:
+        raise RuntimeError("No trading archives found in index; index prefix=" + index[:500])
     current_day, current_url = rows[0]
     current_suffix = "gz" if current_url.endswith(".gz") else "xz"
     hist_match = next(((d,u) for d,u in rows if d == HIST_DATE), None)
     if hist_match is None:
-        raise RuntimeError(f"Historical trading archive missing for {HIST_DATE}")
+        raise RuntimeError(f"Historical trading archive missing for {HIST_DATE}; dates={','.join(d for d,u in rows[:10])}")
     hist_suffix = "gz" if hist_match[1].endswith(".gz") else "xz"
     current = read_archive(current_day, current_suffix)
     historical = read_archive(HIST_DATE, hist_suffix)
