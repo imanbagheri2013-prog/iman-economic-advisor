@@ -16,7 +16,7 @@ from pathlib import Path
 import tehran_stocks as ts
 
 HIST_DATE = "1405-09-01"  # 1 Azar 1405
-END_DATE = "1405-10-10"   # 10 Dey 1405; must exist in the live history
+END_DATE = "1405-10-09"   # Last trading session on/before requested 10 Dey (10 Dey 1405 is Friday)
 LOW_PCT, HIGH_PCT = -22.0, -18.0
 MAX_CONCURRENCY = 6
 MIN_SUCCESS_RATE = 0.95
@@ -83,9 +83,9 @@ async def fetch_one(client, item, sem):
         return symbol, {
             "symbol": symbol,
             "historical_close_irr_adjusted": round(hist, 2),
-            "current_close_irr_adjusted": round(end, 2),
+            "end_close_irr_adjusted": round(end, 2),
             "historical_close_toman": round(hist / 10, 2),
-            "current_close_toman": round(end / 10, 2),
+            "end_close_toman": round(end / 10, 2),
             "return_pct": round(pct, 2),
             "isin": getattr(item, "isin", ""),
             "sector": getattr(item, "sector_name", ""),
@@ -139,8 +139,9 @@ async def main():
         "started_at_utc": started,
         "finished_at_utc": datetime.now(timezone.utc).isoformat(),
         "historical_date_jalali": HIST_DATE,
-        "current_date_jalali": END_DATE,
-        "price_basis": "backward-adjusted daily close; includes dividend/capital-increase adjustments",
+        "requested_end_date_jalali": "1405-10-10",
+        "actual_end_trading_date_jalali": END_DATE,
+        "price_basis": "backward-adjusted daily close; includes dividend/capital-increase adjustments; end date is last trading session on/before requested date",
         "units": "IRR in raw fields; Toman fields are IRR / 10",
         "universe_count_after_conservative_exclusions": len(universe),
         "success_count": len(records),
