@@ -121,6 +121,7 @@ async def main():
 
     success_rate = len(records) / max(len(universe), 1)
     if success_rate < MIN_SUCCESS_RATE:
+        print("HISTORY_ERROR_SAMPLE=" + json.dumps(errors[:20], ensure_ascii=False, indent=2))
         raise RuntimeError(
             f"Only {success_rate:.1%} of the screened universe returned both exact dates "
             f"({len(records)}/{len(universe)}). Refusing to publish candidates."
