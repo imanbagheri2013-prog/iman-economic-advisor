@@ -38,8 +38,8 @@ def is_common_share_candidate(item) -> bool:
     """Conservative first-pass exclusion of obvious non-common instruments."""
     symbol = str(getattr(item, "symbol", "") or "").strip()
     name = str(getattr(item, "name", "") or "").strip()
-    flow = getattr(item, "flow", None)
-    if not symbol or flow not in (1, 2):
+    isin = str(getattr(item, "isin", "") or "").strip().upper()
+    if not symbol or not isin.startswith("IRO1"):
         return False
     if EXCLUDED_NAME.search(name):
         return False
@@ -86,7 +86,7 @@ async def fetch_one(client, item, sem):
             "historical_close_toman": round(hist / 10, 2),
             "current_close_toman": round(end / 10, 2),
             "return_pct": round(pct, 2),
-            "market_flow": getattr(item, "flow", None),
+            "isin": getattr(item, "isin", ""),
             "sector": getattr(item, "sector_name", ""),
         }, None
 
@@ -97,6 +97,7 @@ async def main():
         # One bulk TSETMC market-watch call to enumerate active market instruments.
         watch = await client.market.watch()
         universe = [x for x in watch if is_common_share_candidate(x)]
+        print(f"Market watch received: {len(watch)}; IRO1 common-share candidates after exclusions: {len(universe)}")
         if len(universe) < 500:
             raise RuntimeError(
                 f"Universe too small ({len(universe)}); refusing to screen a partial market."
