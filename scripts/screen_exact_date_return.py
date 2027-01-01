@@ -43,8 +43,9 @@ def is_common_share_candidate(item) -> bool:
         return False
     if EXCLUDED_NAME.search(name):
         return False
-    # Rights and option contracts commonly carry a suffix/contract digits.
-    if DIGITS.search(symbol) or symbol.endswith(("ح", "ض")):
+    # Numeric suffixes such as 2/3 are valid TSETMC board/market identifiers;
+    # do not exclude a common share merely because its displayed symbol has digits.
+    if symbol.endswith(("ح", "ض")):
         return False
     return True
 
